@@ -410,7 +410,7 @@ return String(text||"song")
 
 }
 
-/* GENERATE UNIQUE SONG LINK */
+/* GENERATE UNIQUE DIRECT SONG LINK */
 
 function createSongLink(id){
 
@@ -418,23 +418,23 @@ const song=songs[id];
 
 if(!song)return window.location.href;
 
-const title=slugify(
-(song.title||"song")+" "+(song.artist||"")
-);
-
 const url=new URL(window.location.href);
 
 url.search="";
 url.hash="";
 
 url.searchParams.set("song",id);
-url.searchParams.set("title",title);
+
+url.searchParams.set(
+"title",
+slugify((song.title||"song")+" "+(song.artist||""))
+);
 
 return url.toString();
 
 }
 
-/* SHARE SONG */
+/* SHARE SONG - DIRECT LINK AND COPY SUPPORT */
 
 async function shareSong(id,button){
 
@@ -448,20 +448,30 @@ const title=song.title||"Untitled song";
 const artist=song.artist||"Unknown artiste";
 
 const message=
-"🎵 Listen to "+title+
+"🎵 LISTEN TO "+title+
 " by "+artist+
-" on Kulzzy Radio!\n\n"+
+" on KULZZY RADIO!\n\n"+
 "Your music. Your moment. Your stage.\n\n"+
-"LISTEN HERE:\n"+
-link;
+"Click the link below to stream and support this song:";
+
+const oldText=button.textContent;
+
+try{
+
+/* NATIVE MOBILE AND ANDROID SHARING */
 
 if(navigator.share){
 
 try{
 
 await navigator.share({
-title:title+" | Kulzzy Radio",
-text:message
+
+title:"Listen to "+title+" | Kulzzy Radio",
+
+text:message,
+
+url:link
+
 });
 
 return;
@@ -470,58 +480,97 @@ return;
 
 if(error.name==="AbortError")return;
 
-console.warn("Sharing unavailable:",error);
+console.warn("Native sharing unavailable:",error);
 
 }
 
 }
+
+/* COPY DIRECT SONG LINK */
+
+let copied=false;
+
+if(navigator.clipboard&&window.isSecureContext){
 
 try{
 
-if(navigator.clipboard&&navigator.clipboard.writeText){
+await navigator.clipboard.writeText(link);
 
-await navigator.clipboard.writeText(message);
+copied=true;
 
-}else{
+}catch(error){
+
+console.warn("Clipboard unavailable:",error);
+
+}
+
+}
+
+/* MOBILE BROWSER FALLBACK */
+
+if(!copied){
 
 const input=document.createElement("textarea");
 
-input.value=message;
+input.value=link;
+
+input.setAttribute("readonly","");
+
 input.style.position="fixed";
 input.style.top="0";
-input.style.left="-9999px";
+input.style.left="0";
+input.style.width="1px";
+input.style.height="1px";
+input.style.opacity="0";
 
 document.body.appendChild(input);
 
 input.focus();
 input.select();
-input.setSelectionRange(0,input.value.length);
+input.setSelectionRange(0,link.length);
 
-const copied=document.execCommand("copy");
+try{
+
+copied=document.execCommand("copy");
+
+}catch(error){
+
+copied=false;
+
+}
 
 input.remove();
 
-if(!copied){
-throw new Error("Copy failed");
 }
 
-}
+/* SHARE SUCCESS */
 
-const oldText=button.textContent;
+if(copied){
 
 button.textContent="✓ LINK COPIED";
 
 setTimeout(()=>{
+
 button.textContent=oldText;
+
 },3000);
+
+}else{
+
+prompt(
+"Copy this song link and share it:",
+link
+);
+
+}
 
 }catch(error){
 
-console.error(error);
+console.error("Share error:",error);
 
 prompt(
-"Copy this complete message and share it:",
-message
+"Copy this song link and share it:",
+link
 );
 
 }
@@ -638,6 +687,7 @@ await audio.play();
 
 $("playerStatus").textContent=
 "Press the play button to start listening.";
+
 console.warn(error);
 
 }
