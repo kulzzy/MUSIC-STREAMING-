@@ -839,13 +839,13 @@ $("playerStatus").textContent=
 
 $("audio").addEventListener("waiting",()=>{
 
-if(currentSong&&!done){
+    if(currentSong&&!done){
 
-$("audio").addEventListener("waiting",()=>{
-if(currentSong&&!done){
-$("playerStatus").textContent=
-"Keep listening for 60 seconds to register your stream and support this song!";
-}
+        $("playerStatus").textContent=
+        "Keep listening for 60 seconds to register your stream and support this song!";
+
+    }
+
 });
 
 /* AUDIO PLAYING EVENT */
