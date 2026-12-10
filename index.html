@@ -205,7 +205,8 @@ border-radius:10px;
 font-size:13px;
 color:#fff;
 margin-top:10px;
-min-height:0
+min-height:0;
+overflow-wrap:anywhere
 }
 
 .player-note{
@@ -286,8 +287,19 @@ KULZZY RADIO · Celebrating Lives Everyday
 <script type="module">
 
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import{getDatabase,ref,get,set,onValue}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import{getAuth,signInAnonymously}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+import{
+getDatabase,
+ref,
+get,
+set,
+onValue
+}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+import{
+getAuth,
+signInAnonymously
+}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 /* FIREBASE CONFIGURATION */
 
@@ -302,13 +314,31 @@ appId:"1:543568067808:web:495540085bf8b3e080a485",
 measurementId:"G-7KMXGYVCF9"
 };
 
+/* INITIALIZE FIREBASE */
+
 const app=initializeApp(cfg);
 const db=getDatabase(app);
 const auth=getAuth(app);
 
 const $=id=>document.getElementById(id);
 
-const month=new Date().toISOString().slice(0,7).replace("-","");
+/* DIRECT KULZZY APP DESTINATION */
+
+const KULZZY_APP_URL=
+"https://kulzzy-radio-main-app.pages.dev/";
+
+/* MONTH IDENTIFIER */
+
+function getMonthKey(){
+
+const d=new Date();
+
+return d.getFullYear()+
+String(d.getMonth()+1).padStart(2,"0");
+
+}
+
+const month=getMonthKey();
 
 /* HTML ESCAPE */
 
@@ -333,6 +363,11 @@ let timer=null;
 let done=false;
 let started=false;
 let deepLinkHandled=false;
+let recording=false;
+
+let playbackSession=0;
+
+/* AUTHENTICATION */
 
 const authPromise=signInAnonymously(auth);
 
@@ -375,7 +410,9 @@ let u=url||"";
 const m=u.match(/drive\.google\.com\/file\/d\/([^/]+)/);
 
 if(m){
+
 u="https://drive.google.com/uc?export=download&id="+m[1];
+
 }
 
 return u;
@@ -398,7 +435,7 @@ return n;
 
 }
 
-/* CREATE SHAREABLE SONG NAME */
+/* SONG SLUG */
 
 function slugify(text){
 
@@ -410,25 +447,33 @@ return String(text||"song")
 
 }
 
-/* GENERATE UNIQUE SONG LINK */
+/*
+GENERATE PUBLIC SONG LINK
+
+Every shared song opens the main
+Kulzzy Radio application.
+
+The song ID is passed as a parameter.
+*/
 
 function createSongLink(id){
 
 const song=songs[id];
 
-if(!song)return window.location.href;
+if(!song){
 
-const title=slugify(
-(song.title||"song")+" "+(song.artist||"")
-);
+return KULZZY_APP_URL;
 
-const url=new URL(window.location.href);
+}
 
-url.search="";
-url.hash="";
+const url=new URL(KULZZY_APP_URL);
 
 url.searchParams.set("song",id);
-url.searchParams.set("title",title);
+
+url.searchParams.set(
+"title",
+slugify((song.title||"song")+" "+(song.artist||""))
+);
 
 return url.toString();
 
@@ -448,20 +493,29 @@ const title=song.title||"Untitled song";
 const artist=song.artist||"Unknown artiste";
 
 const message=
-"🎵 Listen to "+title+
-" by "+artist+
-" on Kulzzy Radio!\n\n"+
+"🎵 LISTEN TO "+title+
+" BY "+artist+
+" ON KULZZY RADIO!\n\n"+
 "Your music. Your moment. Your stage.\n\n"+
-"LISTEN HERE:\n"+
+"Click below to listen and support this artiste:\n"+
 link;
+
+const oldText=button.textContent;
+
+try{
 
 if(navigator.share){
 
 try{
 
 await navigator.share({
+
 title:title+" | Kulzzy Radio",
-text:message
+
+text:message,
+
+url:link
+
 });
 
 return;
@@ -470,26 +524,46 @@ return;
 
 if(error.name==="AbortError")return;
 
-console.warn("Sharing unavailable:",error);
+console.warn("Native sharing unavailable:",error);
 
 }
 
 }
+
+/* CLIPBOARD */
+
+let copied=false;
+
+if(navigator.clipboard&&window.isSecureContext){
 
 try{
 
-if(navigator.clipboard&&navigator.clipboard.writeText){
-
 await navigator.clipboard.writeText(message);
 
-}else{
+copied=true;
+
+}catch(error){
+
+console.warn(error);
+
+}
+
+}
+
+/* MOBILE FALLBACK */
+
+if(!copied){
 
 const input=document.createElement("textarea");
 
 input.value=message;
+
+input.setAttribute("readonly","");
+
 input.style.position="fixed";
 input.style.top="0";
-input.style.left="-9999px";
+input.style.left="0";
+input.style.opacity="0";
 
 document.body.appendChild(input);
 
@@ -497,30 +571,47 @@ input.focus();
 input.select();
 input.setSelectionRange(0,input.value.length);
 
-const copied=document.execCommand("copy");
+try{
+
+copied=document.execCommand("copy");
+
+}catch(error){
+
+copied=false;
+
+}
 
 input.remove();
 
-if(!copied){
-throw new Error("Copy failed");
 }
 
-}
+/* SUCCESS */
 
-const oldText=button.textContent;
+if(copied){
 
 button.textContent="✓ LINK COPIED";
 
 setTimeout(()=>{
+
 button.textContent=oldText;
+
 },3000);
+
+}else{
+
+prompt(
+"Copy this song link and share it:",
+message
+);
+
+}
 
 }catch(error){
 
-console.error(error);
+console.error("Share error:",error);
 
 prompt(
-"Copy this complete message and share it:",
+"Copy this song link and share it:",
 message
 );
 
@@ -533,6 +624,8 @@ message
 function stopPlayer(){
 
 const audio=$("audio");
+
+playbackSession++;
 
 if(timer){
 
@@ -548,14 +641,12 @@ audio.load();
 started=false;
 seconds=0;
 done=false;
+recording=false;
 currentSong=null;
 
 }
 
-/*
-PLAYER-SPECIFIC STOP HOOK
-The external connector calls this function.
-*/
+/* EXTERNAL MEDIA CONNECTOR HOOK */
 
 window.KULZZY_STOP_PLAYER=function(detail){
 
@@ -575,6 +666,8 @@ const song=songs[id];
 if(!song)return;
 
 stopPlayer();
+
+const session=playbackSession;
 
 currentSong=id;
 
@@ -607,6 +700,7 @@ if(!url){
 
 $("playerStatus").textContent=
 "This song has no playable audio link.";
+
 return;
 
 }
@@ -615,6 +709,7 @@ if(!competitionOpen()){
 
 $("playerStatus").textContent=
 "The competition is not currently open.";
+
 return;
 
 }
@@ -626,42 +721,70 @@ $("playerStatus").textContent=
 "Press play to begin listening.";
 
 $("playerBox").scrollIntoView({
+
 behavior:"smooth",
 block:"start"
+
 });
 
 try{
 
 await audio.play();
 
+if(session!==playbackSession)return;
+
 }catch(error){
+
+if(session!==playbackSession)return;
 
 $("playerStatus").textContent=
 "Press the play button to start listening.";
+
 console.warn(error);
 
 }
 
 }
 
-/* AUDIO PLAY EVENT */
+/* START LISTENING TIMER */
 
-$("audio").addEventListener("play",()=>{
+function startTimer(){
 
-if(!currentSong)return;
+if(timer||done||recording||!currentSong)return;
 
 started=true;
 
+const session=playbackSession;
+const songId=currentSong;
+
 $("playerStatus").textContent=
 "Listening... Keep playing for 60 seconds.";
-
-if(!timer){
 
 timer=setInterval(()=>{
 
 const audio=$("audio");
 
-if(!started||audio.paused||audio.ended||done)return;
+if(session!==playbackSession){
+
+clearInterval(timer);
+timer=null;
+return;
+
+}
+
+if(
+!started||
+audio.paused||
+audio.ended||
+audio.seeking||
+audio.readyState<3||
+done||
+recording
+){
+
+return;
+
+}
 
 seconds++;
 
@@ -672,13 +795,21 @@ done=true;
 clearInterval(timer);
 timer=null;
 
-recordStream();
+recordStream(songId,session);
 
 }
 
 },1000);
 
 }
+
+/* AUDIO PLAY EVENT */
+
+$("audio").addEventListener("play",()=>{
+
+if(!currentSong)return;
+
+startTimer();
 
 });
 
@@ -699,6 +830,33 @@ if(!done&&currentSong){
 
 $("playerStatus").textContent=
 "Listening paused. Resume to continue your qualifying stream.";
+
+}
+
+});
+
+/* AUDIO WAITING EVENT */
+
+$("audio").addEventListener("waiting",()=>{
+
+if(currentSong&&!done){
+
+$("playerStatus").textContent=
+"Buffering... Your listening time will resume when playback continues.";
+
+}
+
+});
+
+/* AUDIO PLAYING EVENT */
+
+$("audio").addEventListener("playing",()=>{
+
+if(!currentSong)return;
+
+if(!done){
+
+startTimer();
 
 }
 
@@ -730,6 +888,15 @@ $("playerStatus").textContent=
 
 $("audio").addEventListener("error",()=>{
 
+started=false;
+
+if(timer){
+
+clearInterval(timer);
+timer=null;
+
+}
+
 if(currentSong){
 
 $("playerStatus").textContent=
@@ -739,56 +906,110 @@ $("playerStatus").textContent=
 
 });
 
-/* RECORD QUALIFYING STREAM */
+/*
+RECORD QUALIFYING STREAM
 
-async function recordStream(){
+The song ID is captured when the
+60-second requirement is completed.
+
+This prevents a song switch from
+recording the wrong song.
+*/
+
+async function recordStream(songId,session){
+
+if(recording)return;
+
+recording=true;
 
 try{
+
+/* AUTHENTICATION */
 
 await authPromise;
 
 if(!auth.currentUser){
 
-throw new Error("Authentication unavailable.");
+throw new Error("Listener authentication unavailable.");
+
+}
+
+if(session!==playbackSession){
+
+return;
 
 }
 
 const uid=auth.currentUser.uid;
-const songId=currentSong;
 
-if(!songId)return;
+/* FIREBASE RECORD LOCATION */
 
 const r=ref(
 db,
 "votes/"+songId+"/"+month+"/"+uid
 );
 
+/* CHECK EXISTING STREAM */
+
 const old=await get(r);
 
-if(old.exists()){
-
-$("playerStatus").textContent=
-"You have already recorded your qualifying stream for this song.";
+if(session!==playbackSession){
 
 return;
 
 }
 
+if(old.exists()){
+
+$("playerStatus").textContent=
+"You have already recorded your qualifying stream for this song this month.";
+
+return;
+
+}
+
+/* SAVE QUALIFYING STREAM */
+
 await set(r,{
+
 qualifiedAt:Date.now()
+
 });
+
+if(session!==playbackSession){
+
+return;
+
+}
 
 $("playerStatus").textContent=
 "🏆 Thank you! Your qualifying stream has been recorded successfully.";
 
+/* REFRESH RANKINGS */
+
+const snapshot=await get(ref(db,"votes"));
+
+votes=snapshot.val()||{};
+
+render();
+
 }catch(error){
+
+console.error("STREAM RECORDING ERROR:",error);
+
+if(session===playbackSession){
 
 done=false;
 
 $("playerStatus").textContent=
-"Could not record stream. Please try again.";
+"Could not record stream: "+
+(error.code||error.message||"Unknown Firebase error");
 
-console.error(error);
+}
+
+}finally{
+
+recording=false;
 
 }
 
@@ -803,8 +1024,13 @@ return`
 <article class="song">
 
 ${s.photo?
-'<img alt="" src="'+esc(s.photo)+'">':
+
+'<img alt="" src="'+esc(s.photo)+'">'
+
+:
+
 '<div style="width:70px;height:70px;background:#162749;border-radius:10px;flex-shrink:0"></div>'
+
 }
 
 <div class="info">
@@ -845,26 +1071,39 @@ id,
 plays:getPlays(id)
 
 }))
+
 .filter(s=>s.active!==false)
+
 .sort((a,b)=>b.plays-a.plays);
 
 $("status").textContent=
+
 settings.openDate&&settings.closeDate?
+
 (Date.now()<new Date(settings.openDate).getTime()?
+
 "Competition opens soon":
+
 Date.now()>new Date(settings.closeDate).getTime()?
+
 "Competition closed":
+
 "Competition is open"):
+
 "Competition dates not set";
 
 $("dates").textContent=
 "Opens: "+dt(settings.openDate)+
 " · Closes: "+dt(settings.closeDate);
 
+/* WINNER */
+
 $("winnerBox").innerHTML=winner.name?
 
 ((winner.photo?
+
 '<img alt="" src="'+esc(winner.photo)+'">':
+
 "")+
 
 '<strong>'+esc(winner.name)+'</strong>'+
@@ -873,11 +1112,15 @@ $("winnerBox").innerHTML=winner.name?
 
 "Winner will be announced here.";
 
+/* TOP THREE */
+
 $("topSongs").innerHTML=list.length?
 
 list.slice(0,3).map(card).join(""):
 
 '<div class="empty">No songs have been added yet.</div>';
+
+/* ALL SONGS */
 
 $("allSongs").innerHTML=list.length?
 
@@ -887,7 +1130,7 @@ list.map(card).join(""):
 
 }
 
-/* HANDLE LISTEN AND SHARE BUTTONS */
+/* LISTEN AND SHARE BUTTONS */
 
 document.addEventListener("click",event=>{
 
@@ -916,7 +1159,12 @@ return;
 
 });
 
-/* OPEN SPECIFIC SONG FROM SHARED LINK */
+/*
+OPEN SONG FROM SHARED LINK
+
+This handles song links opened on
+the streaming page itself.
+*/
 
 function openSharedSong(){
 
@@ -951,7 +1199,7 @@ openSharedSong();
 $("allSongs").innerHTML=
 '<div class="empty">Could not load songs. Check Firebase rules.</div>';
 
-console.error(error);
+console.error("SONG LOADING ERROR:",error);
 
 });
 
@@ -982,6 +1230,18 @@ onValue(ref(db,"winner"),snapshot=>{
 winner=snapshot.val()||{};
 
 render();
+
+});
+
+/* AUTHENTICATION ERROR DISPLAY */
+
+authPromise.catch(error=>{
+
+console.error("AUTHENTICATION ERROR:",error);
+
+$("playerStatus").textContent=
+"Listener authentication failed: "+
+(error.code||error.message);
 
 });
 
