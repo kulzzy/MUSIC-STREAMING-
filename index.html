@@ -841,11 +841,11 @@ $("audio").addEventListener("waiting",()=>{
 
 if(currentSong&&!done){
 
+$("audio").addEventListener("waiting",()=>{
+if(currentSong&&!done){
 $("playerStatus").textContent=
-"Buffering... Your listening time will resume when playback continues.";
-
+"Keep listening for 60 seconds to register your stream and support this song!";
 }
-
 });
 
 /* AUDIO PLAYING EVENT */
